@@ -33,6 +33,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Card
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import android.text.Html
+
 
 
 val NASAblue = Color(0xFF1565C0)
@@ -43,6 +53,8 @@ val NASAbackground = Color(0xFFE3F2FD)
 class MainActivity : ComponentActivity() {
     var response: ResponseData? by mutableStateOf(null)
 
+    private var images: List<ResponseData> = emptyList()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -50,17 +62,18 @@ class MainActivity : ComponentActivity() {
             var serverResponse by remember { mutableStateOf("Loading...") }
             Log.d("xavier", serverResponse)
             LaunchedEffect(true) {
-                withContext(Dispatchers.IO) {
-                    serverResponse = try {
-                        response = getApodImage()[(0..24).random()] // max 25
-                        println(">>>>> Raw JSON: $response")
-                        // Log.d("xavier", response.toString())
-                        response.toString()
+                serverResponse = try {
+                    images = withContext(Dispatchers.IO) {
+                    getApodImage()
+                }
+                            response = images.randomOrNull()
+
+                            println(">>>>> Raw JSON: $response")
+                            response.toString()
                     } catch (exception: Exception) {
                         "Error: $exception"
                     }
                 }
-            }
 
             NASATheme {
                 Scaffold(
@@ -80,7 +93,21 @@ class MainActivity : ComponentActivity() {
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.height(16.dp))
-                        DisplayImageFromUrl(response?.hdurl)
+
+                        response?.let { image ->
+                            NasaImageCard(
+                                image = image,
+                                onRandomClick = {
+                                    val choices = images.filter {
+                                        it.date != response?.date || it.url != response?.url
+                                    }
+                                    if (choices.isNotEmpty()) {
+                                        response = choices.random()
+                                    }
+                                }
+                            )
+                        }
+
                     }
                 }
             }
@@ -93,8 +120,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun getApodImage(api_key: String = "DEMO_KEY"): List<ResponseData> = client.get(
-        "https://science.nasa.gov/wp-json/wp/v2/apod-basic/?api_key=${api_key}"
+    private suspend fun getApodImage(apiKey: String = "DEMO_KEY"): List<ResponseData> = client.get(
+        "https://science.nasa.gov/wp-json/wp/v2/apod-basic/?api_key=${apiKey}"
     ) {
         url {
             // parameter("date", date) // YYYY-MM-DD
@@ -104,8 +131,58 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun DisplayImageFromUrl(url: String?) {
-    if (url != null) {
-        Text(url)
+fun NasaImageCard(
+    image: ResponseData,
+    onRandomClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp)
+        ) {
+            AsyncImage(
+                model = image.hdurl.takeIf { it.isNotBlank() }
+                    ?: image.url,
+                contentDescription = image.title,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(240.dp),
+                contentScale = ContentScale.Fit
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = image.title,
+                style = MaterialTheme.typography.titleLarge
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = Html.fromHtml(
+                        image.credit,
+                        Html.FROM_HTML_MODE_LEGACY
+                    ).toString(),
+                    modifier = Modifier.weight(1f)
+                )
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Text(text = image.date)
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Button(
+                onClick = onRandomClick
+            ) {
+                Text("Random image")
+            }
+        }
     }
 }
