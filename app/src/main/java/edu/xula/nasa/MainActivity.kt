@@ -42,6 +42,11 @@ import androidx.compose.material3.Button
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import android.text.Html
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 
 
 
@@ -52,8 +57,7 @@ val NASAbackground = Color(0xFFE3F2FD)
 
 class MainActivity : ComponentActivity() {
     var response: ResponseData? by mutableStateOf(null)
-
-    private var images: List<ResponseData> = emptyList()
+    private var images by mutableStateOf<List<ResponseData>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,32 +98,19 @@ class MainActivity : ComponentActivity() {
                         )
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        response?.let { image ->
-                            NasaImageCard(
-                                image = image,
-                                onRandomClick = {
-                                    val choices = images.filter {
-                                        it.date != response?.date || it.url != response?.url
-                                    }
-                                    if (choices.isNotEmpty()) {
-                                        response = choices.random()
-                                    }
-                                }
-                            )
+                        if (images.isNotEmpty()) {
+                            NasaImageCarousel(images)
                         }
-
                     }
                 }
             }
         }
     }
-
     private val client = HttpClient(CIO) {
         install(ContentNegotiation) {
             json(Json { ignoreUnknownKeys = true })
         }
     }
-
     private suspend fun getApodImage(apiKey: String = "DEMO_KEY"): List<ResponseData> = client.get(
         "https://science.nasa.gov/wp-json/wp/v2/apod-basic/?api_key=${apiKey}"
     ) {
@@ -182,6 +173,63 @@ fun NasaImageCard(
                 onClick = onRandomClick
             ) {
                 Text("Random image")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NasaImageCarousel(images: List<ResponseData>) {
+    val carouselState = rememberCarouselState {
+        images.size
+    }
+    HorizontalMultiBrowseCarousel(
+        state = carouselState,
+        preferredItemWidth = 300.dp,
+        itemSpacing = 8.dp,
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(420.dp)
+        ) { index ->
+        val image = images[index]
+
+        Card(
+            modifier = Modifier.fillMaxHeight()
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp)
+            ) {
+                AsyncImage(
+                    model = image.hdurl.takeIf {
+                        it.isNotBlank()
+                    } ?: image.url,
+                    contentDescription = image.title,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(250.dp),
+                    contentScale = ContentScale.Crop
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = image.title,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = image.date,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    text = Html.fromHtml(
+                        image.credit,
+                        Html.FROM_HTML_MODE_LEGACY
+                    ).toString(),
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
         }
     }
